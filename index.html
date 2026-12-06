@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yo-kai Editor 1 (Android)</title>
+<!--
+Yo-kai Editor 1 (Android) - runs entirely in your browser; nothing is uploaded.
+
+Save-format knowledge, cipher and name tables are ported from togenyan's yw_save (util.py,
+yw_save.py, tools/dump.py), used under the MIT License:
+
+The MIT License (MIT)
+Copyright (c) 2016 togenyan
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-->
+<style>
+:root{--bg:#f5f5f7;--card:#fff;--fg:#1c1c1e;--mut:#6b6b73;--acc:#5b4bd6;--acc2:#ece9ff;--bd:#dcdce2;--warn:#b45309;--warnbg:#fff4e0;--ok:#157347;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#121214;--card:#1e1e22;--fg:#f0f0f3;--mut:#9a9aa5;--acc:#9d90ff;--acc2:#2b2750;--bd:#34343b;--warn:#f5b45a;--warnbg:#2c2314;--ok:#5fd18f;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;padding-bottom:90px}
+header{padding:18px 16px 6px}
+h1{font-size:20px;margin:0}
+.sub{color:var(--mut);font-size:13px;margin-top:2px}
+main{padding:0 12px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:12px 0}
+.warn{background:var(--warnbg);color:var(--warn);border-color:var(--warn);font-size:14px}
+button,.btn{font:inherit;border:0;border-radius:10px;padding:12px 16px;background:var(--acc);color:#fff;font-weight:600;width:100%;cursor:pointer}
+button.sec{background:var(--acc2);color:var(--acc)}
+button:disabled{opacity:.45}
+input[type=number],input[type=search],select{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--fg)}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input[type=file]{width:100%;padding:14px;border:2px dashed var(--bd);border-radius:12px;background:var(--bg);color:var(--fg)}
+.tabs{display:flex;gap:6px;margin:12px 0 0}
+.tabs button{padding:10px 4px;background:var(--card);color:var(--fg);border:1px solid var(--bd)}
+.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd)}
+.row:last-child{border-bottom:0}
+.row .n{flex:1;min-width:0}
+.row .n small{display:block;color:var(--mut);font-size:12px}
+.row input{width:84px;flex:none}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.grid5 input{padding:8px 4px;text-align:center}
+.yk{padding:12px 0;border-bottom:1px solid var(--bd)}
+.yk>.hd{display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+.yk .hd small{color:var(--mut)}
+.yk .body{display:none;margin-top:6px}
+.yk.open .body{display:block}
+.status{font-size:14px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--bd)}
+.bar>div{max-width:640px;margin:0 auto}
+footer{color:var(--mut);font-size:12px;padding:6px 16px 24px;text-align:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Yo-kai Editor 1</h1>
+  <div class="sub">Yo-kai Watch 1 save editor for your phone &mdash; works offline, nothing is uploaded</div>
+</header>
+<main>
+  <div class="card warn"><b>Back up your original save first.</b> A wrong edit can corrupt it. Keep an untouched copy of <code>game1.yw</code> before you restore anything.</div>
+
+  <div class="card" id="loadCard">
+    <label for="file" style="margin-top:0">Pick your dumped <code>game1.yw</code> (or game2/game3)</label>
+    <input type="file" id="file">
+    <div class="status" id="status" style="margin-top:10px"></div>
+  </div>
+
+  <div id="editor" hidden>
+    <div class="tabs">
+      <button class="on" data-tab="player">Player</button>
+      <button data-tab="items">Items</button>
+      <button data-tab="yokai">Yo-kai</button>
+      <button data-tab="medal">Medallium</button>
+    </div>
+
+    <div id="tab-player" class="card">
+      <div class="mut" style="font-size:13px">Name</div>
+      <div id="pname" style="font-size:20px;font-weight:600"></div>
+      <label for="money">Money</label>
+      <input type="number" id="money" inputmode="numeric" min="0" max="4294967295">
+      <div class="mut" style="font-size:12px;margin-top:6px">The game's own cap isn't documented in the source I ported; very large values may behave oddly.</div>
+    </div>
+
+    <div id="tab-items" class="card" hidden>
+      <input type="search" id="itemSearch" placeholder="Search items you own">
+      <div id="itemList"></div>
+      <hr style="border:0;border-top:1px solid var(--bd);margin:14px 0">
+      <label for="addItem" style="margin-top:0">Add an item you don't have yet</label>
+      <input type="search" id="addSearch" placeholder="Search all items">
+      <select id="addItem" size="5" style="margin-top:8px"></select>
+      <button class="sec" id="addBtn" style="margin-top:8px">Add selected item (x1)</button>
+      <div class="mut" style="font-size:12px;margin-top:6px">New items are appended after your last item. Counts are limited to 0&ndash;99 here (the usual in-game stack size).</div>
+    </div>
+
+    <div id="tab-yokai" class="card" hidden>
+      <details id="addYk" style="margin-bottom:12px">
+        <summary style="font-weight:600;cursor:pointer">+ Add a Yo-kai</summary>
+        <input type="search" id="spSearch" placeholder="Search Yo-kai by name or Medallium number" style="margin-top:10px">
+        <select id="spList" size="6" style="margin-top:8px"></select>
+        <label for="spFrom">Copy level, IVs and other stats from</label>
+        <select id="spFrom"></select>
+        <button id="spAdd" style="margin-top:10px">Add to my Yo-kai</button>
+        <div class="status" id="spMsg" style="margin-top:6px"></div>
+        <div class="mut" style="font-size:12px;margin-top:6px">The new Yo-kai goes in the first empty slot as a copy of the one you choose above (same level and stats), with the new species and no nickname. It is also marked seen and befriended in the Medallium. Edit its level below afterwards. Boss Yo-kai (#224&ndash;245) aren't offered.</div>
+      </details>
+      <input type="search" id="ykSearch" placeholder="Search your Yo-kai">
+      <div id="ykList"></div>
+      <div class="mut" style="font-size:12px;margin-top:8px">Field names (IV_A, IV_B, EV, raw EV) are the labels used by the original tool's dump; the game's own stat order isn't documented there, so they're shown as stats 1&ndash;5.</div>
+    </div>
+    <div id="tab-medal" class="card" hidden>
+      <input type="search" id="mdSearch" placeholder="Search Medallium by name or number">
+      <div style="display:grid;gap:8px;margin:10px 0">
+        <button class="sec" id="mdAll">Mark Yo-kai #1&ndash;223 as seen + befriended</button>
+        <button class="sec" id="mdBoss">Mark bosses #224&ndash;245 as seen</button>
+        <button class="sec" id="mdNew">Clear all NEW flags</button>
+      </div>
+      <div class="mut" style="font-size:12px;margin-bottom:6px">Seen / Befriended / New (the NEW badge) / Photo. These are Medallium entries only; they don't give you the Yo-kai itself.</div>
+      <div id="mdList"></div>
+    </div>
+  </div>
+</main>
+
+<div class="bar" id="bar" hidden><div>
+  <button id="exportBtn">Save edited file</button>
+  <div class="status mut" id="exportStatus" style="margin-top:6px;text-align:center"></div>
+</div></div>
+
+<footer>Cipher, layout and name tables ported from togenyan's yw_save (MIT). Unofficial fan tool, not affiliated with Level-5.</footer>
+
+<script>
+// ---- Yo-kai Watch 1 save crypto (port of togenyan's yw_save.py / util.py, MIT) ----
+const YW_MASK = 0xFFFFFFFFn;
+
+function crc32(buf, start, end) {
+  if (!crc32.t) {
+    crc32.t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      crc32.t[n] = c >>> 0;
+    }
+  }
+  let c = 0xFFFFFFFF;
+  for (let i = start; i < end; i++) c = crc32.t[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+class Xorshift {
+  constructor(seed) {
+    this.st = [0x6C078966n, 0xDD5254A5n, 0xB9523B81n, 0x03DF95B3n];
+    let s = BigInt(seed);
+    if (s === 0n) return;
+    for (let k = 1n; k <= 3n; k++) {
+      s = s ^ (s >> 30n);
+      s = (s * (0x6C078966n - 1n)) & YW_MASK;
+      s = s + k;
+      this.st[Number(k) - 1] = s;
+    }
+  }
+  next(arg) {
+    const st = this.st;
+    let x = st[0], y = st[3];
+    st[0] = st[1]; st[1] = st[2]; st[2] = st[3];
+    x = x ^ ((x << 11n) & YW_MASK);
+    x = x ^ ((x >> 8n) & YW_MASK);
+    y = y ^ ((y >> 19n) & YW_MASK);
+    st[3] = x ^ y;
+    return arg === 0 ? st[3] : st[3] % BigInt(arg);
+  }
+}
+
+// first 256 odd primes
+const ODD_PRIMES = (() => {
+  const out = [];
+  for (let n = 3; out.length < 256; n += 2) {
+    let p = true;
+    for (let d = 3; d * d <= n; d += 2) if (n % d === 0) { p = false; break; }
+    if (p) out.push(n);
+  }
+  return out;
+})();
+
+function ywKeyTable(seed, count) {
+  const table = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) table[i] = i;
+  const rng = new Xorshift(seed);
+  for (let i = 0; i < count; i++) {
+    const r = Number(rng.next(0x10000));
+    const r1 = r & 0xFF, r2 = (r >> 8) & 0xFF;
+    if (r1 !== r2) {
+      const a = table[r1], b = table[r2];
+      const tmp = table[a]; table[a] = table[b]; table[b] = tmp;
+    }
+  }
+  return table;
+}
+
+// XOR keystream; the same call encrypts and decrypts
+function ywXor(body, seed) {
+  const table = ywKeyTable(seed, 0x1000);
+  const out = new Uint8Array(body.length);
+  let ka = 0;
+  for (let i = 0; i < body.length; i++) {
+    if (i % 0x100 === 0) ka = ODD_PRIMES[table[(i & 0xFF00) >> 8]];
+    const kb = table[(ka * (i + 1)) & 0xFF];
+    out[i] = body[i] ^ kb;
+  }
+  return out;
+}
+
+// data = body + crc32(4, LE) + seed(4, LE). Returns {ok, data|error}
+function ywProc(data, isEncrypt) {
+  const n = data.length;
+  if (n < 16) return { ok: false, error: 'File is too small to be a Yo-kai Watch save.' };
+  const dv = new DataView(data.buffer, data.byteOffset, n);
+  const crc = dv.getUint32(n - 8, true);
+  const seed = dv.getUint32(n - 4, true);
+  if (!isEncrypt && crc32(data, 0, n - 8) !== crc)
+    return { ok: false, error: 'Checksum does not match. This is not an encrypted Yo-kai Watch 1 save (game1.yw), or it is damaged.' };
+  const out = new Uint8Array(n);
+  out.set(ywXor(data.subarray(0, n - 8), seed), 0);
+  out.set(data.subarray(n - 8), n - 8);
+  if (isEncrypt) new DataView(out.buffer).setUint32(n - 8, crc32(out, 0, n - 8), true);
+  return { ok: true, data: out };
+}
+
+
+</script>
+<script>
+const DATA = {"youkai":{"-1952990963":"NULL","430840389":"Chansin","1433098476":"Dazzabel","2064194986":"Papa Bolt","731412679":"Blazion","100285825":"Chummer","760461868":"Roughraff","-156353918":"Walkappa","-1175475131":"Jibanyan","-181735700":"Tattletell","-1476577832":"Noko","-273347645":"Komasan","-1565383843":"Mochismo","-1977899792":"Dulluma","-599719050":"Mad Mountain","-1535516234":"Negatibuzz","-1088131410":"Droplette","-1902716862":"Hungramps","-1594581756":"Buhu","-261752727":"Dismarelda","-1034708245":"Hidabat","1583282865":"Slimamander","693750311":"Slimamander","-1220714620":"Slimamander","1496530600":"Slimamander","775163454":"Slimamander","-1098181713":"Slimamander","-913562823":"Slimamander","1970514290":"Eyedra","41196004":"Eyedra","-1676669881":"Eyedra","635305769":"Sproink","546498988":"Hoggles","-336558852":"Tantrump","-1661488022":"Grumpus","43196873":"Meditatum","1972638047":"Shuter","-1684377485":"Crattoo","187002338":"Scarp","2082626932":"Gemble","484824209":"Zeybrow","-989689830":"Massiface","1544280480":"Massiface","-1068654945":"Clipso","1497681701":"Clipso","-2056589792":"Phantasmurai","476299162":"Phantasmurai","1801752332":"Phantasmurai","-184542545":"Phantasmurai","-2113459655":"Phantasmurai","453933955":"Phantasmurai","1812548373":"Phantasmurai","-2144995163":"Spooklunk","422357279":"Spooklunk","1848351113":"Spooklunk","-263254998":"Spooklunk","-2025308996":"Spooklunk","507604230":"Spooklunk","1766219152":"Spooklunk","949592000":"Tarantutor","-1584345478":"Tarantutor","-694681876":"Tarantutor","1223912271":"Tarantutor","168327543":"McKraken","-1828640563":"McKraken","1183293895":"ラスボス（変身前）イカ足1","830509393":"ラスボス（変身前）イカ足2","-1344011022":"ラスボス（変身前）イカ足3","-656198556":"ラスボス（変身前）イカ足4","1105880542":"ラスボス（変身前）イカ足5","-1296818670":"McKraken","733826984":"McKraken","1555726142":"McKraken","-1025578339":"McKraken","-1244014069":"McKraken","751864753":"McKraken","1540864807":"McKraken","-1208285033":"Squisker","787634477":"Squisker","1509255611":"Squisker","-946734056":"Squisker","-1332294514":"Squisker","698326324":"Squisker","1587064226":"Squisker","-1610501636":"Wobblewok","956883014":"Wobblewok","1309659344":"Wobblewok","-798276237":"Wobblewok","-1486064155":"Wobblewok","415094425":"Duwheel","-2118875357":"Duwheel","-155994187":"Duwheel","1758929430":"Duwheel","533729920":"Duwheel","-2032581830":"Duwheel","499123851":"Big Box","-1921049830":"Li'l Box","1632088354":"Slimamander","373326260":"Slimamander","-1890988018":"Slimamander","-129048424":"Slimamander","1714058555":"Slimamander","288179629":"Slimamander","-2010901481":"Slimamander","2019328099":"Slimamander","257667317":"Slimamander","-1772953265":"Slimamander","-514469415":"Sproink","2133935226":"Sproink","1399968672":"SV Snaggerjag","86733862":"Phantasmurai","-1181589388":"Phantasmurai","547041742":"Phantasmurai","1469841752":"Phantasmurai","-1295227172":"Phantasmurai","1915503792":"Phantasmurai","-349891318":"Phantasmurai","-1675483748":"Phantasmurai","38187071":"Phantasmurai","-1389871177":"Pandle","575323410":"Pandle","874606093":"Undy","-582825160":"Tanbo","-1625400011":"Cutta-nah","102173839":"Cutta-nah-nah","-277567046":"Slacka-slash","-2046464908":"Mochismo","1709885378":"Mochismo","520895950":"Minochi","-918226253":"Helmsman","1347267337":"Reuknight","-1861415795":"Reuknight","659200927":"Corptain","-496391824":"Blazion","2069952714":"Quaken","208128092":"Siro","-799028238":"Chansin","1230412360":"Sheen","1045539550":"Snee","-1607123075":"Gleam","2095744254":"Benkei","-438053564":"B3-NK1","430150624":"Sushiyama","1856283510":"Kapunki","134503735":"Kapunki","-76376015":"Beetler","1652279691":"Beetall","360511773":"Cruncha","1710339519":"Zerberker","705015889":"Zerberker","-50797563":"Snartle","-1719269241":"Snartle","9394493":"Snartle","2005428651":"Snartle","-370344952":"Snartle","-1242471231":"Snotsolong","754464123":"Duchoo","-1393928832":"Wazzat","904070202":"Dummkap","860662292":"D'wanna","1145805442":"N'more","-1544308859":"Q'wit","-2016999869":"Lafalotta","516839417":"Blips","-778198587":"Tattletell","1217720447":"Tattlecast","1066647785":"Skranny","-1629735166":"Cupistol","131425976":"Casanuva","-290012275":"Casanono","-475282617":"Signibble","2057474813":"Signiton","-1816053816":"Statiking","-89067002":"Mirapo","1673110460":"Mircle","2099834569":"Illoo","-467550349":"Elloo","-1826189339":"Alloo","731246946":"Espy","1553121780":"Infour","-1288002006":"Tengu","708048784":"Flengu","-1212687720":"Kyubi","784239394":"Frostail","-1364399143":"Dulluma","933608035":"Darumacho","-557441194":"Goruma","-740614244":"Noway","1255296550":"Impass","2130931105":"Impass","-1548621037":"Walldin","-504529634":"Armsman","2125216423":"Fidgephant","-408589539":"Touphant","-893374755":"Blowkade","1405714279":"Ledballoon","-118076321":"Mad Mountain","1644109285":"Lava Lord","-459117669":"Roughraff","-1062735695":"Roughraff","2108373537":"Badude","-1817879795":"Bruff","-513279998":"Bruff","2137936016":"Rhinoggin","-429457110":"Rhinormous","-1855966788":"Hornaplenty","-2005204739":"Castelius III","371168606":"Castelius II","1629005256":"Castelius I","-463421986":"Castelius I","-133041038":"Castelius Max","-315484189":"Robonyan","-1707792523":"Goldenyan","-1233801041":"Dromp","796713237":"Swosh","-1667593893":"Dazzabel","93575393":"Rattelle","-319783468":"Skelebella","-1351712274":"Cadin","912773204":"Cadable","-553355935":"Singcada","-114022808":"Pupsicle","1614641106":"Chilhuahua","389695300":"Swelterrier","-1655118996":"Jibanyan","72463062":"Thornyan","1935049280":"Baddinyan","-770083413":"Walkappa","1259349009":"Appak","1008145543":"Supyo","-889043734":"Komasan","1376458064":"Komane","-1772042092":"Komane","621553094":"Komajiro","-1150767003":"Komiger","-930705276":"Baku","479643767":"Baku","1368375614":"Whapir","-446692948":"Shmoopie","2087276566":"Pinkipoo","258578734":"Pinkipoo","191783040":"Pookivil","1681121160":"Frostina","-46494158":"Blizzaria","-1975664988":"Damona","-833793425":"Wiglin","1464075221":"Steppa","541274947":"Rhyth","-842430975":"Wantston","1421924283":"Grubsnitch","-1440639125":"Hungramps","858310353":"Hungorge","1143993927":"Grainpa","-1723722692":"Grainpa","-7037":"Lodo","-1996958699":"Chippa","-682204370":"Enerfly","1314861716":"Enefly","962068994":"Betterfly","-1489201247":"Peppillon","-59035411":"Happierre","1701994839":"Reversa","-1613331265":"Reversa","309678529":"Reversette","2078485538":"Ol' Saint Trick","-487948904":"Ol' Fortune","1740049382":"Rollen","-1454658852":"Rollen","-21079460":"Dubbles","-1292317667":"Papa Bolt","737254823":"Uncle Infinite","1660427619":"Mama Aura","-68072231":"Auntie Heart","-1714053154":"Leadoni","138903489":"Leadoni","14470756":"Mynimo","-1411121828":"Ake","854240486":"Payn","-611776045":"Agon","-2133938529":"Negatibuzz","891770481":"Negatibuzz","432537381":"Moskevil","-257664496":"Scritchy","-2105012026":"Dimmy","461455740":"Blandon","1820750314":"Nul","-421210686":"Hidabat","2146272376":"Abodabat","1195756528":"Abodabat","149599470":"Belfree","1635567885":"Suspicioni","-1000139314":"Suspicioni","-126510921":"Tantroni","-1888311263":"Contrarioni","2020079692":"Tengloom","-117228418":"Tengloom","258001114":"Nird","-38184230":"Negasus","1689258848":"Neighfarious","-1317267341":"Timidevil","-565405110":"Timidevil","678775241":"Beelzebold","1601337695":"Count Cavity","-1469634254":"Greesel","829323400":"Awevil","-2055096294":"Coughkoff","478734752":"Hurchin","-694941415":"Peckpocket","-1167612975":"Peckpocket","1335711907":"Rockabelly","-2075930067":"Buhu","-478235284":"Buhu","491422615":"Flumpy","1783476993":"Skreek","-2129869656":"Manjimutt","403019026":"Multimutt","-244961241":"Sir Berus","-388910039":"Sir Berus","-1684856441":"Droplette","43675709":"Drizzle","1973239979":"Slush","-335948536":"Alhail","-1661016674":"Gush","-812697512":"Chatalie","1451649506":"Nagatha","-724388032":"Dismarelda","1022611839":"Dismarelda","1664776020":"Cheeksqueek","-97310994":"Cuttincheez","-1329696188":"Compunzer","699868158":"Lamedian","2020518328":"Lamedian","2049000981":"Grumples","-483911761":"Everfore","-1808849095":"Eterna","-1448787195":"Insomni","25017909":"Insomni","816583359":"Sandi","-2092270863":"Noko","440609611":"Bloominoko","1833180125":"Pandanoko","-1743260183":"Heheheel","18785363":"Croonger","1981387973":"Urnaconda","-720315017":"Fishpicable","1276742861":"Rageon","-1518720520":"Tunatic","-1705948240":"Draggie","56105482":"Dragon Lord","1952393884":"Azure Dragon","-533784791":"Daiz","2032551571":"Confuze","-871633866":"Chummer","1426242956":"Shrook","-416890891":"Spenp","-1876848797":"Almi","-1516896620":"Almi","-29520204":"Babblong","1731518222":"Bananose","2040894075":"Copperled","-1750338729":"Cynake","-525548607":"Slitheref","809696102":"Slitheref","1623106362":"Venoct","255837803":"Venoct","-105385344":"Shad. Venoct","-1172283570":"Shogunyan","608488173":"Komashura","-1556386289":"Dandoodle","1029700524":"Elder Bloom","-2011808308":"Gilgaros","1950041689":"Sapphinyan","-461087800":"Emenyan","-1820103842":"Rubinyan","-1524742851":"Topanyan","54294223":"Dianyan","-950555893":"Slimamander","-178140791":"Sproink","1928975686":"SV Snaggerjag","1810031623":"Massiface","-1142803079":"Phantasmurai","1016959387":"Tarantutor","-1982572549":"Dr. Maddiman","-544280451":"McKraken","-963264196":"McKraken","-190602306":"Duwheel","1791440413":"Chirpster","-327485240":"Eyedra","1795513386":"Hoggles","-325238555":"Styx Mk.VI","-175738460":"Clipso","397460056":"Dr. Nogut","629579994":"Spooklunk","1492210847":"Squisker","-306670849":"Wobblewok","1780518448":"Gargaros","-215359606":"Ogralus","-2077298916":"Orcanos"},"items":{"-2143783253":"Gambler Trophy","-2134591533":"Deluxe Ramen","-2132816250":"Stag Trophy","-2105407094":"Spiritizer Y","-2098124759":"Think Karate","-2093792738":"Cursed Blade","-2092932163":"Double Burger","-2075538591":"Baguette","-2074180089":"Holy Blade","-2054446762":"Roe Rice Ball","-2053313488":"Get Guarding","-2045807304":"Giant Cracker","-2024426830":"Flutter Trophy","-2018375009":"Cloak Trophy","-2017651843":"Thermometer","-2016600305":"Fruit Milk","-2005990109":"Silver Doll","-1989573971":"Darkness Trophy","-1985122540":"Top Techniques","-1976976518":"Medium Exporb","-1974947208":"Golden Tofu","-1973773607":"Crab Omelet","-1931314799":"Spirit Talisman","-1927277658":"Bitter Medicine","-1926924703":"Refreshing Herbs","-1915343204":"★Catfish","-1911857322":"Noko Dirt","-1901803576":"Staminum Alpha","-1839025677":"★Firefly","-1823243463":"Signiton Engine","-1818174524":"★Red Snapper","-1798496291":"★Carp","-1794148886":"★Sawtooth Stag","-1760530921":"Super Badge","-1725741078":"Glasses Trophy","-1715142713":"Dragon Trophy","-1714690523":"Cracked Plate","-1709795345":"★Firefly Squid","-1708625057":"Platinum Bar","-1702248580":"Red Coin","-1680540200":"★Ladybug","-1679156888":"Support Life #7","-1656375482":"Dragon Orb","-1645970587":"Green Coin","-1639021581":"Heart Trophy","-1633279428":"Detective Badge EX","-1633076258":"Eel Trophy","-1605053583":"Rhino Beetle","-1599632500":"Ruby Bell","-1596487682":"Marbled Beef","-1592398391":"Choice Tuna","-1587158597":"Yo-kai Medallium","-1583957690":"Carp","-1567540825":"Matsutake","-1509415518":"Museum Ticket","-1474424355":"Emerald","-1474235027":"Red Snapper","-1466228892":"Armor Charm","-1453755053":"Hermes Badge","-1444765862":"Praying Mantis","-1430663688":"Venoct Gauntlet","-1428315843":"Illusion Ring","-1424677528":"Mane Trophy","-1423979766":"Brute Bracer","-1417959473":"Tengu Fan","-1407818794":"Spell Bell","-1401364111":"Papa Trophy","-1399511687":"Dancing Star","-1386786994":"Fish Bait","-1380948700":"Water Ring","-1378612767":"Die of Fate","-1349339208":"Monkey Circlet","-1342776451":"Flood Charm","-1325814245":"★Rhino Beetle","-1325064036":"Crystal Shard","-1321483220":"★Black Bass","-1307700183":"Precious Earring","-1293503002":"Ultra Det. Badge","-1261487968":"Sleepillow","-1251749840":"Forever Flower","-1249152513":"Empty Bottle","-1234639739":"Blank Charm","-1199648518":"Watch Cog","-1198684153":"Catfish","-1185947088":"Ladybug","-1153660509":"Sapphire Coin","-1135522374":"Excitement Coin","-1105058263":"Firefly","-1089268509":"Dad's Papers","-1075819490":"Marlin","-1049635821":"Ruby","-1039506943":"Reflector","-1033576282":"Slither Trophy","-1030995607":"Battered Boots","-1010300874":"Crystal Ball","-989256513":"Time Capsule","-975075984":"Bulletin Note","-972943350":"Clenzall","-969083718":"★Giant Huchen","-939614579":"★Dorcus Stag","-938204043":"Special Ring","-924353400":"Jellyfish","-920316225":"Swallowtail","-883524308":"Five-Star Coin","-868501195":"Emerald Coin","-834088282":"★Green Cicada","-814096276":"Bicycle","-812992367":"Rockfish","-801232898":"Green Cicada","-792890511":"Chicken Thigh","-787540684":"Fishing Rod","-780199610":"Dried Mackerel","-771994167":"Turtle","-755249880":"Carrot","-698166995":"Yo-kai Watch","-695105072":"Sweetfish","-682368025":"Dorcus Stag","-677332198":"Emerald Bell","-661289170":"Guard Gem","-655234069":"Blaze Charm","-625519182":"Fire Ring","-623691401":"Sleep 'n' Study","-619621568":"Beefy Bell","-612380185":"Tengu Trophy","-602794498":"Hood Trophy","-602342500":"Rocker Wrist","-595814567":"Big Bottle","-574685842":"Ancient Scale","-572878421":"Pretty Ring","-564247099":"Shiny Badge","-555372596":"Locust","-552001205":"Drop of Joy","-551041541":"Cowfish","-543412238":"Runic Charm","-535339391":"KD Note","-502774404":"★Grasshopper","-482773066":"Yo-kai World Key","-480966696":"Light-Blue Coin","-473288885":"★Sweetfish","-464211025":"Shack Key","-458757294":"★Cowfish","-446332571":"★Swallowtail","-411729030":"Cyclops Trophy","-381045915":"Master Trophy","-375319894":"Busted Bucket","-374469816":"Toothpick Trophy","-364738608":"Holy Water","-354202637":"Pink Coin","-320001538":"Support Special","-317610119":"★Anglerfish","-315669559":"Ageless Powder","-299600004":"Buzz Trophy","-289157295":"Seaweed Trophy","-288565581":"Munched Cucumber","-263028188":"Shogun Trophy","-256558583":"Lion Trophy","-256236565":"Principal Photo","-255184999":"Coffee Milk","-251116114":"Gooey Candy","-225668672":"Leaf Rice Ball","-224666458":"Guard Gloriously","-212927497":"Custard Bread","-212224367":"Glacial Clip","-197889400":"General's Soul","-196652245":"Cheeseburger","-175818468":"Soul Tea","-168421185":"Use Karate","-161119817":"Candy Apple","-146848195":"Good Job Prize","-138180795":"Pork Ramen","-136845326":"Composer Portrait","-136774128":"Stylish Trophy","-116625472":"Detective Badge","-98416905":"Love Poetry","-98098384":"Mighty Medicine","-86958582":"★Rockfish","-68859641":"Defense Talisman","-47281172":"Large Exporb","-45120786":"Shabby Charm","-44193201":"Liver & Chives","-26299845":"Beetle Trophy","-22388862":"Soul Secrets","-9947723":"Golden Doll","2758224":"Kimono Trophy","12760991":"Detective Badge+","13479549":"Shell Trophy","48449746":"The Perfect Pest","52503269":"Buff Weight","58781382":"Yellow Coin","75586225":"Tasty Mushroom","82651871":"Blue Coin","122147401":"Guardian Trophy","127953508":"Shark Trophy","128938886":"Old Magazine","173724291":"Sheet Music","178883198":"★Jellyfish","191619145":"★Flower Scarab","201729104":"★Locust","221714074":"Payn Oil","230968935":"★Mackerel","234531543":"Venoct Aura","250715746":"Bottle Trophy","279199406":"Hidden Hits","291919001":"Bronze Doll","320924352":"Small Exporb","323085250":"Walkappa's Bottle","338248220":"Nasty Medicine","338438107":"Toy Missile","339611514":"Chili Shrimp","340602585":"Holy Exporb","350329750":"Snowstorm Cloak","354677153":"Bye, Li'l Angel","367732779":"Strength Talisman","376437829":"Getaway Plush","397252210":"Staminum","401256227":"Daze Trophy","409723035":"Fruit Drops","422651665":"Wannabe Trophy","430541484":"Amazing Milk","433495868":"Cupid Trophy","433686238":"Yo-kai Guide","439180994":"Blehgel","440013732":"Legendary Blade","468661493":"Shrimp Rice Ball","469268883":"A Serious Life","479575434":"Skill Encycloped.","484875305":"VoltXtreme","488961566":"Nom Burger","492296125":"GHz Orb","496659440":"Betrayed Blade","509403912":"Cool Hair Prize","513811056":"Everything Ramen","515130055":"Noko Dung","515595045":"Hat Trophy","541504394":"★Evening Cicada","561480000":"Old Man Undies","562354621":"★Turtle","573954073":"Diamond Coin","626531328":"Topaz Coin","635227553":"Meow Trophy","639255897":"Watch Screw","651688212":"Topaz","652811684":"Anglerfish","657160083":"Flower Scarab","671904038":"Cracked Crystal","680099743":"Frost Charm","718258630":"Ice Ring","721896851":"Rare Model Kit","737141852":"Empty Can","738460461":"Reversword","745177482":"Typhoon Fan","746725445":"Plastic Bag","767977754":"Sticker of Hate","794932543":"Plain Ring","799803762":"Pretty Rib","823607399":"Opal","840725714":"Horse Trophy","846394997":"Tough Bell","867212354":"Iron Plates","878583540":"Black Syrup","884552862":"Lunar Ring","896643275":"Katana Trophy","897277609":"Sun Bracelet","917977139":"Vault Key","922716871":"Galaxy Charm","926802160":"Meteor Badge","950003964":"Mackerel","962429643":"Grasshopper","973525097":"Heavenly Sash","1002748510":"Cheery Coat","1019739360":"Mochi Trophy","1022733316":"Bamboo Shoot","1024424117":"Lightning Ring","1043351250":"Evening Cicada","1051923037":"Beef Tongue","1052974639":"Topaz Bell","1057059864":"Blossoming Powder","1061799660":"Bolt Charm","1064401002":"Fresh Urchin","1072835813":"Giant Huchen","1077596262":"Fiend Badge","1100797588":"Restraint Belt","1102055589":"Photo of Amy","1106819665":"Fiend Charm","1108869882":"Cicada Sword","1115062365":"Wrinkly Trophy","1115450943":"Fiend Band","1136526344":"Fiend Ring","1138387149":"Ritzy Studs","1152888020":"Thick Specs","1154727953":"Rusty Ring","1158785574":"Worn Bangle","1159414852":"Granny Trophy","1165346531":"Speed Bell","1175482609":"Tourmaline","1184202312":"Aged Charm","1196889215":"Simple Badge","1208370318":"Bug Net","1213134458":"Quake Charm","1215711484":"Yellowtail","1224023155":"Black Bass","1228371524":"Brown Cicada","1236542155":"Slab Bacon","1237593785":"Diamond Bell","1242056739":"Earth Ring","1270926454":"Cicada Trophy","1274190994":"Cucumber","1287883464":"Nail Bat","1291968767":"Ski Mask","1314566749":"Sawtooth Stag","1319758496":"Sapphire Bell","1332445335":"Yo-kai Watch","1335416938":"Snakehead","1345079045":"Long-Horn","1360885199":"Old Mansion Key","1372637570":"Aquamarine","1374563634":"Firefly Squid","1381969046":"Ruby Coin","1390148919":"Hunger Trophy","1450226134":"Bicycle","1451485483":"Beakfish","1463911196":"★Brown Cicada","1483113897":"Yellowed Sash","1487616484":"School Keys","1522620812":"Vampiric Fangs","1526936507":"Turnabeads","1533915420":"Illusion Blade","1535447251":"Used Firework","1542021309":"Special Coin","1543533829":"Faded Idol Pic","1558762698":"Idol Poster","1573450064":"Wind Ring","1594573232":"Tattered Gauntlet","1603161865":"Storm Charm","1626185653":"Kids' Trophy","1646575927":"Li'l Angel Heals","1663768397":"Soccer Ball","1665801807":"Mega Exporb","1675120560":"★Beakfish","1676061440":"Unbeatable Soul","1682363220":"Cracked Plate","1683291125":"Pot Stickers","1703009444":"Speed Talisman","1744901140":"10-Cent Gum","1767625630":"Wild Trophy","1773367889":"Noko Skin","1773956019":"Stilt Trophy","1774419491":"Milk","1783081549":"Sandwich","1783686955":"Love Buster","1788697446":"Shiny Idol Pic","1803927674":"Plum Rice Ball","1804766492":"Skill Compendium","1821141158":"Y-Cola","1831497300":"Curry Bread","1833829009":"Hamburger","1849038727":"Bird Trophy","1858787071":"Ramen Cup","1859235754":"Comedy Trophy","1860089416":"Frog Anatomy","1869402125":"Shaved Ice","1883300575":"Kappa Trophy","1890015986":"Demon Trophy","1890075408":"Plastic Bottle","1934349930":"Shard of Evil","1938188839":"Comic Book","1944721993":"Purple Coin","1948652147":"Love Scepter","1955061328":"Orange Coin","1977907268":"The Pest's Quest","1999447750":"Sack Trophy","2009433865":"Dusty Charm","2009767659":"Triclops Trophy","2046209780":"Snake Trophy","2049975820":"Leadoni Wheel","2059632369":"★Snakehead","2063440449":"Dingy Scale","2063668422":"★Praying Mantis","2087506143":"★Long-Horn","2103304725":"Watch Spring","2108603112":"★Marlin"},"species":[[1,-1389871177,"Pandle"],[2,874606093,"Undy"],[3,-582825160,"Tanbo"],[4,-1625400011,"Cutta-nah"],[5,102173839,"Cutta-nah-nah"],[6,-277567046,"Slacka-slash"],[7,-2046464908,"Mochismo"],[8,520895950,"Minochi"],[9,-918226253,"Helmsman"],[10,1347267337,"Reuknight"],[11,659200927,"Corptain"],[12,-496391824,"Blazion"],[13,2069952714,"Quaken"],[14,208128092,"Siro"],[15,-799028238,"Chansin"],[16,1230412360,"Sheen"],[17,1045539550,"Snee"],[18,-1607123075,"Gleam"],[19,2095744254,"Benkei"],[20,-438053564,"B3-NK1"],[21,430150624,"Sushiyama"],[22,1856283510,"Kapunki"],[23,-76376015,"Beetler"],[24,1652279691,"Beetall"],[25,360511773,"Cruncha"],[26,1710339519,"Zerberker"],[27,-50797563,"Snartle"],[28,-1242471231,"Snotsolong"],[29,754464123,"Duchoo"],[30,-1393928832,"Wazzat"],[31,904070202,"Dummkap"],[32,860662292,"D'wanna"],[33,1145805442,"N'more"],[34,-1544308859,"Q'wit"],[35,-2016999869,"Lafalotta"],[36,516839417,"Blips"],[37,-778198587,"Tattletell"],[38,1217720447,"Tattlecast"],[39,1066647785,"Skranny"],[40,-1629735166,"Cupistol"],[41,131425976,"Casanuva"],[42,-290012275,"Casanono"],[43,-475282617,"Signibble"],[44,2057474813,"Signiton"],[45,-1816053816,"Statiking"],[46,-89067002,"Mirapo"],[47,1673110460,"Mircle"],[48,2099834569,"Illoo"],[49,-467550349,"Elloo"],[50,-1826189339,"Alloo"],[51,731246946,"Espy"],[52,1553121780,"Infour"],[53,-1288002006,"Tengu"],[54,708048784,"Flengu"],[55,-1212687720,"Kyubi"],[56,784239394,"Frostail"],[57,-1364399143,"Dulluma"],[58,933608035,"Darumacho"],[59,-557441194,"Goruma"],[60,-740614244,"Noway"],[61,1255296550,"Impass"],[62,-1548621037,"Walldin"],[63,-504529634,"Armsman"],[64,2125216423,"Fidgephant"],[65,-408589539,"Touphant"],[66,-893374755,"Blowkade"],[67,1405714279,"Ledballoon"],[68,-118076321,"Mad Mountain"],[69,1644109285,"Lava Lord"],[70,-459117669,"Roughraff"],[71,2108373537,"Badude"],[72,-1817879795,"Bruff"],[73,2137936016,"Rhinoggin"],[74,-429457110,"Rhinormous"],[75,-1855966788,"Hornaplenty"],[76,-2005204739,"Castelius III"],[77,371168606,"Castelius II"],[78,1629005256,"Castelius I"],[79,-133041038,"Castelius Max"],[80,-315484189,"Robonyan"],[81,-1707792523,"Goldenyan"],[82,-1233801041,"Dromp"],[83,796713237,"Swosh"],[84,-1667593893,"Dazzabel"],[85,93575393,"Rattelle"],[86,-319783468,"Skelebella"],[87,-1351712274,"Cadin"],[88,912773204,"Cadable"],[89,-553355935,"Singcada"],[90,-114022808,"Pupsicle"],[91,1614641106,"Chilhuahua"],[92,389695300,"Swelterrier"],[93,-1655118996,"Jibanyan"],[94,72463062,"Thornyan"],[95,1935049280,"Baddinyan"],[96,-770083413,"Walkappa"],[97,1259349009,"Appak"],[98,1008145543,"Supyo"],[99,-889043734,"Komasan"],[100,1376458064,"Komane"],[101,621553094,"Komajiro"],[102,-1150767003,"Komiger"],[103,-930705276,"Baku"],[104,1368375614,"Whapir"],[105,-446692948,"Shmoopie"],[106,2087276566,"Pinkipoo"],[107,191783040,"Pookivil"],[108,1681121160,"Frostina"],[109,-46494158,"Blizzaria"],[110,-1975664988,"Damona"],[111,-833793425,"Wiglin"],[112,1464075221,"Steppa"],[113,541274947,"Rhyth"],[114,-842430975,"Wantston"],[115,1421924283,"Grubsnitch"],[116,-1440639125,"Hungramps"],[117,858310353,"Hungorge"],[118,1143993927,"Grainpa"],[119,-7037,"Lodo"],[120,-1996958699,"Chippa"],[121,-682204370,"Enerfly"],[122,1314861716,"Enefly"],[123,962068994,"Betterfly"],[124,-1489201247,"Peppillon"],[125,-59035411,"Happierre"],[126,1701994839,"Reversa"],[127,309678529,"Reversette"],[128,2078485538,"Ol' Saint Trick"],[129,-487948904,"Ol' Fortune"],[130,1740049382,"Rollen"],[131,-21079460,"Dubbles"],[132,-1292317667,"Papa Bolt"],[133,737254823,"Uncle Infinite"],[134,1660427619,"Mama Aura"],[135,-68072231,"Auntie Heart"],[136,-1714053154,"Leadoni"],[137,14470756,"Mynimo"],[138,-1411121828,"Ake"],[139,854240486,"Payn"],[140,-611776045,"Agon"],[141,-2133938529,"Negatibuzz"],[142,432537381,"Moskevil"],[143,-257664496,"Scritchy"],[144,-2105012026,"Dimmy"],[145,461455740,"Blandon"],[146,1820750314,"Nul"],[147,-421210686,"Hidabat"],[148,2146272376,"Abodabat"],[149,149599470,"Belfree"],[150,1635567885,"Suspicioni"],[151,-126510921,"Tantroni"],[152,-1888311263,"Contrarioni"],[153,2020079692,"Tengloom"],[154,258001114,"Nird"],[155,-38184230,"Negasus"],[156,1689258848,"Neighfarious"],[157,-1317267341,"Timidevil"],[158,678775241,"Beelzebold"],[159,1601337695,"Count Cavity"],[160,-1469634254,"Greesel"],[161,829323400,"Awevil"],[162,-2055096294,"Coughkoff"],[163,478734752,"Hurchin"],[164,-694941415,"Peckpocket"],[165,1335711907,"Rockabelly"],[166,-2075930067,"Buhu"],[167,491422615,"Flumpy"],[168,1783476993,"Skreek"],[169,-2129869656,"Manjimutt"],[170,403019026,"Multimutt"],[171,-244961241,"Sir Berus"],[172,-1684856441,"Droplette"],[173,43675709,"Drizzle"],[174,1973239979,"Slush"],[175,-335948536,"Alhail"],[176,-1661016674,"Gush"],[177,-812697512,"Chatalie"],[178,1451649506,"Nagatha"],[179,-724388032,"Dismarelda"],[180,1664776020,"Cheeksqueek"],[181,-97310994,"Cuttincheez"],[182,-1329696188,"Compunzer"],[183,699868158,"Lamedian"],[184,2049000981,"Grumples"],[185,-483911761,"Everfore"],[186,-1808849095,"Eterna"],[187,-1448787195,"Insomni"],[188,816583359,"Sandi"],[189,-2092270863,"Noko"],[190,440609611,"Bloominoko"],[191,1833180125,"Pandanoko"],[192,-1743260183,"Heheheel"],[193,18785363,"Croonger"],[194,1981387973,"Urnaconda"],[195,-720315017,"Fishpicable"],[196,1276742861,"Rageon"],[197,-1518720520,"Tunatic"],[198,-1705948240,"Draggie"],[199,56105482,"Dragon Lord"],[200,1952393884,"Azure Dragon"],[201,-533784791,"Daiz"],[202,2032551571,"Confuze"],[203,-871633866,"Chummer"],[204,1426242956,"Shrook"],[205,-416890891,"Spenp"],[206,-1876848797,"Almi"],[207,-29520204,"Babblong"],[208,1731518222,"Bananose"],[209,2040894075,"Copperled"],[210,-1750338729,"Cynake"],[211,-525548607,"Slitheref"],[212,1623106362,"Venoct"],[213,-105385344,"Shadow Venoct"],[214,-1172283570,"Shogunyan"],[215,608488173,"Komashura"],[216,-1556386289,"Dandoodle"],[217,1029700524,"Elder Bloom"],[218,-2011808308,"Gilgaros"],[219,1950041689,"Sapphinyan"],[220,-461087800,"Emenyan"],[221,-1820103842,"Rubinyan"],[222,-1524742851,"Topanyan"],[223,54294223,"Dianyan"],[224,-950555893,"Slimamander"],[225,-178140791,"Sproink"],[226,1928975686,"SV Snaggerjag"],[227,1810031623,"Massiface"],[228,-1142803079,"Phantasmurai"],[229,1016959387,"Tarantutor"],[230,-1982572549,"Dr. Maddiman"],[231,-544280451,"McKraken"],[232,-963264196,"McKraken"],[233,-190602306,"Duwheel"],[234,1791440413,"Chirpster"],[235,-327485240,"Eyedra"],[236,1795513386,"Hoggles"],[237,-325238555,"Styx Mk.VI"],[238,-175738460,"Clipso"],[239,397460056,"Dr. Nogut"],[240,629579994,"Spooklunk"],[241,1492210847,"Squisker"],[242,-306670849,"Wobblewok"],[243,1780518448,"Gargaros"],[244,-215359606,"Ogralus"],[245,-2077298916,"Orcanos"]]};
+</script>
+<script>
+const $ = s => document.querySelector(s);
+const OFF = { name: 0x28, money: 0x73CC, items: 0x05F0, itemsEnd: 0x11FC, yokai: 0x1D08, yokaiSize: 0x5C, yokaiCount: 240 };
+let dec = null, dv = null, fileName = 'game1.yw', origBytes = null;
+
+function decodeStr(bytes) {
+  let end = bytes.indexOf(0); if (end < 0) end = bytes.length;
+  const b = bytes.subarray(0, end);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); }
+  catch (e) { try { return new TextDecoder('shift_jis').decode(b); } catch (e2) { return ''; } }
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const itemName = id => DATA.items[id] || ('Unknown item (' + id + ')');
+const yokaiName = id => DATA.youkai[id] || ('Unknown (' + id + ')');
+function clamp(v, lo, hi) { v = Math.round(Number(v)); if (!isFinite(v)) v = lo; return Math.min(hi, Math.max(lo, v)); }
+
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const st = $('#status'); st.className = 'status'; st.textContent = 'Reading…';
+  $('#editor').hidden = true; $('#bar').hidden = true;
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  fileName = f.name; origBytes = bytes;
+  const r = ywProc(bytes, false);
+  if (!r.ok) { st.className = 'status bad'; st.textContent = r.error; return; }
+  dec = r.data; dv = new DataView(dec.buffer);
+  if (dec.length < OFF.money + 4) { st.className = 'status bad'; st.textContent = 'Decrypted fine, but the file is too short to be a Yo-kai Watch 1 save.'; return; }
+  // self-check: re-encrypting the untouched data must reproduce the original file exactly
+  const again = ywProc(dec, true);
+  let same = again.ok && again.data.length === bytes.length && again.data.every((v, i) => v === bytes[i]);
+  const name = decodeStr(dec.subarray(OFF.name, OFF.name + 0x10));
+  const sane = name.length > 0 && !/[\u0000-\u001f�]/.test(name);
+  let msg = '<span class="' + (same ? 'ok' : 'bad') + '">' + (same ? '✓ Checksum OK, re-encrypt test passed.' : '✗ Re-encrypt test failed — do not trust output.') + '</span>';
+  msg += '<br><span class="' + (sane ? 'ok' : 'bad') + '">' + (sane ? '✓ Player name reads correctly: ' + esc(name) : '✗ Player name looks garbled — this may not be a Yo-kai Watch 1 save, so don\'t export.') + '</span>';
+  st.innerHTML = msg;
+  $('#pname').textContent = name || '(unreadable)';
+  $('#money').value = dv.getUint32(OFF.money, true);
+  renderItems(); renderAddList(); renderYokai(); renderSpecies(); renderMedal();
+  $('#editor').hidden = false; $('#bar').hidden = false;
+  $('#exportStatus').textContent = '';
+});
+
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  for (const t of ['player', 'items', 'yokai', 'medal']) $('#tab-' + t).hidden = (t !== b.dataset.tab);
+}));
+
+$('#money').addEventListener('change', e => {
+  const v = clamp(e.target.value, 0, 4294967295); e.target.value = v; dv.setUint32(OFF.money, v, true);
+});
+
+// ---- items ----
+function itemRecords() {
+  const out = [];
+  for (let p = OFF.items; p + 12 <= OFF.itemsEnd; p += 12) {
+    const id = dv.getInt32(p + 4, true); if (id === 0) break;
+    out.push({ pos: p, id, count: dv.getUint32(p + 8, true) });
+  }
+  return out;
+}
+function renderItems() {
+  const q = $('#itemSearch').value.trim().toLowerCase();
+  const recs = itemRecords().filter(r => !q || itemName(r.id).toLowerCase().includes(q));
+  $('#itemList').innerHTML = recs.length ? recs.map(r =>
+    '<div class="row"><div class="n">' + esc(itemName(r.id)) + '<small>id ' + r.id + '</small></div>' +
+    '<input type="number" inputmode="numeric" min="0" max="99" value="' + Math.min(r.count, 99999) + '" data-pos="' + r.pos + '"></div>').join('')
+    : '<div class="mut" style="padding:10px 0">No items found.</div>';
+}
+$('#itemSearch').addEventListener('input', renderItems);
+$('#itemList').addEventListener('change', e => {
+  const p = +e.target.dataset.pos; if (!p) return;
+  const v = clamp(e.target.value, 0, 99); e.target.value = v; dv.setUint32(p + 8, v, true);
+});
+function renderAddList() {
+  const q = $('#addSearch').value.trim().toLowerCase();
+  const have = new Set(itemRecords().map(r => r.id));
+  const ids = Object.keys(DATA.items).map(Number).filter(id => !have.has(id) && (!q || DATA.items[id].toLowerCase().includes(q)))
+    .sort((a, b) => DATA.items[a].localeCompare(DATA.items[b]));
+  $('#addItem').innerHTML = ids.map(id => '<option value="' + id + '">' + esc(DATA.items[id]) + '</option>').join('');
+}
+$('#addSearch').addEventListener('input', renderAddList);
+$('#addBtn').addEventListener('click', () => {
+  const sel = $('#addItem').value; if (!sel) return;
+  const recs = itemRecords();
+  const pos = OFF.items + recs.length * 12;
+  if (pos + 24 > OFF.itemsEnd) { alert('The item list is full.'); return; }
+  dec.fill(0, pos, pos + 24);               // new record + fresh terminator
+  dv.setInt32(pos + 4, +sel, true); dv.setUint32(pos + 8, 1, true);
+  renderItems(); renderAddList();
+});
+
+// ---- yo-kai ----
+function yokaiSlots() {
+  const out = [];
+  for (let i = 0; i < OFF.yokaiCount; i++) {
+    const p = OFF.yokai + i * OFF.yokaiSize; if (p + OFF.yokaiSize > dec.length) break;
+    const id = dv.getInt32(p + 4, true); if (id === 0) continue;
+    out.push({ i, p, id });
+  }
+  return out;
+}
+const sgn = v => (v << 24) >> 24;
+function field5(p, kind, extra) {
+  let h = '<div class="grid5">';
+  for (let k = 0; k < 5; k++) {
+    let val, lo, hi;
+    if (kind === 'ivA') { val = sgn(dec[p + 0x40 + k]); lo = -128; hi = 127; }
+    else if (kind === 'ivB1') { val = dec[p + 0x45 + k] & 0xF; lo = 0; hi = 15; }
+    else if (kind === 'ivB2') { val = dec[p + 0x45 + k] >> 4; lo = 0; hi = 15; }
+    else { val = sgn(dec[p + 0x4A + k]); lo = -128; hi = 127; }
+    h += '<input type="number" inputmode="numeric" data-p="' + p + '" data-k="' + kind + '" data-i="' + k + '" min="' + lo + '" max="' + hi + '" value="' + val + '">';
+  }
+  return h + '</div>';
+}
+function renderYokai() {
+  const q = $('#ykSearch').value.trim().toLowerCase();
+  const open = new Set([...document.querySelectorAll('.yk.open')].map(x => x.dataset.p));
+  const slots = yokaiSlots().filter(s => {
+    const nick = decodeStr(dec.subarray(s.p + 8, s.p + 24));
+    return !q || (yokaiName(s.id) + ' ' + nick).toLowerCase().includes(q);
+  });
+  $('#ykList').innerHTML = slots.length ? slots.map(s => {
+    const nick = decodeStr(dec.subarray(s.p + 8, s.p + 24));
+    const lvl = dec[s.p + 0x54];
+    return '<div class="yk' + (open.has(String(s.p)) ? ' open' : '') + '" data-p="' + s.p + '"><div class="hd"><div>' + esc(yokaiName(s.id)) +
+      (nick ? ' <small>(' + esc(nick) + ')</small>' : '') + '</div><small>Lv ' + lvl + '</small></div><div class="body">' +
+      '<label>Level</label><input type="number" inputmode="numeric" min="1" max="99" data-p="' + s.p + '" data-k="lvl" value="' + lvl + '">' +
+      '<label>IV_A (5 values, -128 to 127)</label>' + field5(s.p, 'ivA') +
+      '<label>IV_B_1 (5 values, 0 to 15)</label>' + field5(s.p, 'ivB1') +
+      '<label>IV_B_2 (5 values, 0 to 15)</label>' + field5(s.p, 'ivB2') +
+      '<label>EV (5 values, -128 to 127)</label>' + field5(s.p, 'ev') +
+      '<label>Raw EV (0 to 65535)</label><input type="number" inputmode="numeric" min="0" max="65535" data-p="' + s.p + '" data-k="raw" value="' + dv.getUint16(s.p + 0x5A, true) + '">' +
+      '</div></div>';
+  }).join('') : '<div class="mut" style="padding:10px 0">No Yo-kai found.</div>';
+}
+$('#ykSearch').addEventListener('input', renderYokai);
+$('#ykList').addEventListener('click', e => {
+  const hd = e.target.closest('.hd'); if (hd) hd.parentElement.classList.toggle('open');
+});
+$('#ykList').addEventListener('change', e => {
+  const t = e.target, p = +t.dataset.p, k = t.dataset.k; if (!p || !k) return;
+  const i = +t.dataset.i;
+  if (k === 'lvl') { const v = clamp(t.value, 1, 99); t.value = v; dec[p + 0x54] = v; const lv = t.closest('.yk').querySelector('.hd small:last-child'); if (lv) lv.textContent = 'Lv ' + v; }
+  else if (k === 'raw') { const v = clamp(t.value, 0, 65535); t.value = v; dv.setUint16(p + 0x5A, v, true); }
+  else if (k === 'ivA') { const v = clamp(t.value, -128, 127); t.value = v; dec[p + 0x40 + i] = v & 0xFF; }
+  else if (k === 'ev') { const v = clamp(t.value, -128, 127); t.value = v; dec[p + 0x4A + i] = v & 0xFF; }
+  else {
+    const v = clamp(t.value, 0, 15); t.value = v; const o = p + 0x45 + i;
+    dec[o] = k === 'ivB1' ? (dec[o] & 0xF0) | v : (dec[o] & 0x0F) | (v << 4);
+  }
+});
+
+// ---- medallium (4 bit-arrays of 256 bits at 0x4BC: seen, befriended, new, photo) ----
+const MED = 0x4BC, MED_FLAGS = ['Seen', 'Befriended', 'New', 'Photo'];
+const getBit = (a, n) => (dec[MED + a * 32 + (n >> 3)] >> (n & 7)) & 1;
+const setBit = (a, n, v) => { const o = MED + a * 32 + (n >> 3); dec[o] = v ? dec[o] | (1 << (n & 7)) : dec[o] & ~(1 << (n & 7)); };
+const num3 = n => String(n).padStart(3, '0');
+function renderMedal() {
+  const q = $('#mdSearch').value.trim().toLowerCase();
+  $('#mdList').innerHTML = SPECIES.filter(s => !q || (num3(s[0]) + ' ' + s[2]).toLowerCase().includes(q)).map(s =>
+    '<div class="yk" style="padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + num3(s[0]) + '</b> <span style="flex:1">' + esc(s[2]) + '</span></div>' +
+    '<div style="display:flex;gap:14px;margin-top:4px;font-size:13px;flex-wrap:wrap">' +
+    MED_FLAGS.map((f, a) => '<label style="display:flex;align-items:center;gap:5px;margin:0;color:var(--fg)"><input type="checkbox" data-n="' + s[0] + '" data-a="' + a + '"' + (getBit(a, s[0]) ? ' checked' : '') + '>' + f + '</label>').join('') +
+    '</div></div>').join('');
+}
+$('#mdSearch').addEventListener('input', renderMedal);
+$('#mdList').addEventListener('change', e => { const t = e.target; if (t.dataset.n) setBit(+t.dataset.a, +t.dataset.n, t.checked); });
+$('#mdAll').addEventListener('click', () => { for (let n = 1; n <= 223; n++) { setBit(0, n, 1); setBit(1, n, 1); } renderMedal(); });
+$('#mdBoss').addEventListener('click', () => { for (let n = 224; n <= 245; n++) setBit(0, n, 1); renderMedal(); });
+$('#mdNew').addEventListener('click', () => { dec.fill(0, MED + 2 * 32, MED + 3 * 32); renderMedal(); });
+
+// ---- add a Yo-kai ----
+const SPECIES = DATA.species;                       // [medallium no., yo-kai id, name]
+function renderSpecies() {
+  const q = $('#spSearch').value.trim().toLowerCase();
+  $('#spList').innerHTML = SPECIES.filter(s => s[0] <= 223 && s[1] !== null && (!q || (num3(s[0]) + ' ' + s[2]).toLowerCase().includes(q)))
+    .map(s => '<option value="' + s[0] + '">' + num3(s[0]) + '  ' + esc(s[2]) + '</option>').join('');
+  const slots = yokaiSlots();
+  const prev = $('#spFrom').value;
+  $('#spFrom').innerHTML = slots.slice().sort((a, b) => dec[a.p + 0x54] - dec[b.p + 0x54]).map(s =>
+    '<option value="' + s.p + '">' + esc(yokaiName(s.id)) + ' (Lv ' + dec[s.p + 0x54] + ')</option>').join('');
+  if (prev) $('#spFrom').value = prev;
+}
+$('#spSearch').addEventListener('input', renderSpecies);
+$('#spAdd').addEventListener('click', () => {
+  const msg = $('#spMsg'); msg.className = 'status';
+  const num = +$('#spList').value, from = +$('#spFrom').value;
+  const sp = SPECIES.find(s => s[0] === num);
+  if (!sp || !from) { msg.className = 'status bad'; msg.textContent = 'Pick a Yo-kai and a Yo-kai to copy stats from.'; return; }
+  const slots = yokaiSlots();
+  let free = -1;
+  for (let i = 0; i < OFF.yokaiCount; i++) { const p = OFF.yokai + i * OFF.yokaiSize; if (p + OFF.yokaiSize <= dec.length && dv.getInt32(p + 4, true) === 0) { free = i; break; } }
+  if (free < 0) { msg.className = 'status bad'; msg.textContent = 'No empty Yo-kai slot left.'; return; }
+  const p = OFF.yokai + free * OFF.yokaiSize;
+  const maxOrder = Math.max(0, ...slots.map(s => dv.getUint16(s.p + 2, true)));
+  dec.set(dec.slice(from, from + OFF.yokaiSize), p);       // copy template record
+  dec.fill(0, p + 8, p + 24);                               // no nickname
+  dv.setUint16(p, free, true); dv.setUint16(p + 2, Math.min(65535, maxOrder + 1), true);
+  dv.setInt32(p + 4, sp[1], true);
+  setBit(0, num, 1); setBit(1, num, 1); setBit(2, num, 1);   // seen, befriended, NEW (what the game itself sets)
+  msg.className = 'status ok'; msg.textContent = '✓ Added ' + sp[2] + ' in slot ' + free + '. Find it in the list below.';
+  renderYokai(); renderSpecies(); renderMedal();
+});
+
+// ---- export ----
+$('#exportBtn').addEventListener('click', () => {
+  const ex = $('#exportStatus');
+  const enc = ywProc(dec, true);
+  if (!enc.ok) { ex.className = 'status bad'; ex.textContent = enc.error; return; }
+  const back = ywProc(enc.data, false);
+  const n = dec.length - 8;
+  if (!back.ok || !back.data.subarray(0, n).every((v, i) => v === dec[i])) { ex.className = 'status bad'; ex.textContent = 'Verification failed; file not saved.'; return; }
+  const base = fileName.replace(/\.yw$/i, '') || 'game1';
+  const out = base + '_edited.yw';
+  if (window.AndroidBridge && AndroidBridge.save) {   // running inside the Android app
+    let bin = '';
+    for (let i = 0; i < enc.data.length; i += 0x8000) bin += String.fromCharCode.apply(null, enc.data.subarray(i, i + 0x8000));
+    const r = String(AndroidBridge.save(out, btoa(bin)));
+    if (r.startsWith('OK:')) { ex.className = 'status ok'; ex.textContent = '✓ Saved to your Downloads folder as ' + r.slice(3) + ' — rename it to ' + fileName + ' before restoring it to your 3DS.'; }
+    else { ex.className = 'status bad'; ex.textContent = 'Could not save: ' + r; }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([enc.data], { type: 'application/octet-stream' }));
+  const a = document.createElement('a'); a.href = url; a.download = out; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  ex.className = 'status ok'; ex.textContent = '✓ Saved ' + out + ' — rename it to ' + fileName + ' before restoring it to your 3DS.';
+});
+</script>
+</body>
+</html>
